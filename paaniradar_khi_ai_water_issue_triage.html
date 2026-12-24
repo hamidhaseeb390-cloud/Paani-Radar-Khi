@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PaaniRadar KHI — AI Water Issue Triage</title>
+  <!-- Load Google Font: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Load Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    // Configure Tailwind for class-based dark mode and Inter font
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            ocean: {
+              50: '#f0f9ff',
+              100: '#e0f2fe',
+              200: '#bae6fd',
+              500: '#0ea5e9',
+              600: '#0284c7',
+              700: '#0369a1',
+              900: '#0c4a6e',
+            },
+          },
+        },
+      },
+    };
+  </script>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-200 antialiased">
+
+  <!-- Toast Notification Container (No alert() used anywhere) -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-40 border-b border-sky-100 dark:border-slate-800 bg-white/85 dark:bg-slate-900/85 backdrop-blur-md">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <!-- Inline Water Radar SVG Logo -->
+        <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-sky-500 to-cyan-600 flex items-center justify-center shadow-lg shadow-sky-500/25 shrink-0">
+          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
+            <circle cx="12" cy="14" r="2.2" fill="currentColor" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight">
+            PaaniRadar KHI <span class="text-sky-600 dark:text-sky-400 font-semibold">— AI Water Issue Triage</span>
+          </h1>
+          <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+            CodeStorm Karachi · Paani Alert Track · Powered by Google Gemini 2.5 Flash
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <!-- Mode Indicator Badge -->
+        <span id="api-mode-badge" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60">
+          <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+          Demo Fallback Mode
+        </span>
+
+        <!-- Dark / Light Theme Toggle -->
+        <button
+          id="theme-toggle"
+          type="button"
+          aria-label="Toggle dark mode"
+          class="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+        >
+          <svg id="sun-icon" class="w-5 h-5 hidden dark:block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="4" />
+            <path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41" />
+          </svg>
+          <svg id="moon-icon" class="w-5 h-5 block dark:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+
+    <!-- Collapsible Gemini API Settings Bar -->
+    <section class="rounded-2xl border border-sky-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden">
+      <button
+        id="settings-toggle"
+        type="button"
+        class="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-sky-50/50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer"
+      >
+        <div class="flex items-center gap-2.5">
+          <svg class="w-5 h-5 text-sky-600 dark:text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2zm10-10V7a4 4 0 0 0-8 0v4h8z" />
+          </svg>
+          <span class="text-sm font-semibold text-slate-800 dark:text-slate-100">
+            Gemini API Settings <span class="font-normal text-slate-500 dark:text-slate-400">(Optional — stays in browser memory only)</span>
+          </span>
+        </div>
+        <svg id="settings-chevron" class="w-5 h-5 text-slate-400 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
+
+      <div id="settings-panel" class="hidden border-t border-slate-100 dark:border-slate-800 px-5 py-4 bg-slate-50/70 dark:bg-slate-900/60">
+        <div class="flex flex-col sm:flex-row gap-3 items-stretch sm:items-end">
+          <div class="flex-1">
+            <label for="api-key-input" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1.5">
+              Google Gemini API Key (`gemini-2.5-flash`)
+            </label>
+            <input
+              id="api-key-input"
+              type="password"
+              autocomplete="off"
+              placeholder="Paste AIza... key (leave empty to use smart local simulation)"
+              class="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
+            />
+          </div>
+          <button
+            id="save-key-btn"
+            type="button"
+            class="px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold transition-colors cursor-pointer shrink-0"
+          >
+            Apply Key
+          </button>
+          <button
+            id="clear-key-btn"
+            type="button"
+            class="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 text-sm font-semibold transition-colors cursor-pointer shrink-0"
+          >
+            Clear
+          </button>
+        </div>
+        <p class="mt-2.5 text-xs text-slate-500 dark:text-slate-400">
+          Privacy note: Your key is stored only in a JavaScript variable inside this browser tab (never saved to localStorage or sent anywhere except Google's Gemini REST endpoint).
+        </p>
+      </div>
+    </section>
+
+    <!-- Primary Two-Column Layout: Form + Latest AI Triage Card -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- Left: Input Form (5 cols) -->
+      <section class="lg:col-span-5 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-sm">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-lg font-bold text-slate-900 dark:text-white">Report Water Issue</h2>
+          <span class="text-xs font-medium px-2.5 py-1 rounded-full bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300">
+            Karachi Intake
+          </span>
+        </div>
+
+        <form id="triage-form" class="space-y-4">
+          <!-- Karachi Area Dropdown -->
+          <div>
+            <label for="area-select" class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+              Karachi Area
+            </label>
+            <select
+              id="area-select"
+              required
+              class="w-full px-4 py-3 rounded-2xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
+            >
+              <option value="Gulshan-e-Iqbal">Gulshan-e-Iqbal</option>
+              <option value="Naya Nazimabad">Naya Nazimabad</option>
+              <option value="North Nazimabad">North Nazimabad</option>
+              <option value="Saddar">Saddar</option>
+              <option value="Clifton">Clifton</option>
+              <option value="DHA">DHA</option>
+              <option value="Korangi">Korangi</option>
+              <option value="PECHS">PECHS</option>
+              <option value="Malir">Malir</option>
+              <option value="Orangi Town">Orangi Town</option>
+              <option value="FB Area">FB Area</option>
+            </select>
+          </div>
+
+          <!-- Quick-Fill Sample Buttons -->
+          <div>
+            <span class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+              Quick Demo Presets
+            </span>
+            <div class="flex flex-wrap gap-2">
+              <button
+                type="button"
+                data-preset="leakage"
+                class="preset-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-cyan-50 hover:bg-cyan-100 text-cyan-800 dark:bg-cyan-900/30 dark:hover:bg-cyan-900/50 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-800/60 transition-colors cursor-pointer"
+              >
+                Main line leakage
+              </button>
+              <button
+                type="button"
+                data-preset="shortage"
+                class="preset-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-50 hover:bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:hover:bg-amber-900/50 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 transition-colors cursor-pointer"
+              >
+                3-day tanker shortage
+              </button>
+              <button
+                type="button"
+                data-preset="flooding"
+                class="preset-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-rose-50 hover:bg-rose-100 text-rose-800 dark:bg-rose-900/30 dark:hover:bg-rose-900/50 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 transition-colors cursor-pointer"
+              >
+                Monsoon waterlogging
+              </button>
+            </div>
+          </div>
+
+          <!-- Issue Description Textarea -->
+          <div>
+            <label for="issue-input" class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+              Issue Description
+            </label>
+            <textarea
+              id="issue-input"
+              rows="5"
+              required
+              placeholder="Describe the water leakage, shortage, contamination, or monsoon waterlogging (in English or Roman Urdu)..."
+              class="w-full px-4 py-3 rounded-2xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500 resize-y"
+            ></textarea>
+          </div>
+
+          <!-- Submit Button -->
+          <button
+            id="analyze-btn"
+            type="submit"
+            class="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-sky-600 to-cyan-600 hover:from-sky-700 hover:to-cyan-700 text-white font-bold text-sm shadow-lg shadow-sky-600/25 flex items-center justify-center gap-2 transition-all active:scale-[0.99] cursor-pointer disabled:opacity-60"
+          >
+            <svg id="btn-icon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+            </svg>
+            <span id="btn-label">Analyze with Gemini AI</span>
+          </button>
+        </form>
+      </section>
+
+      <!-- Right: Structured AI Triage Output (7 cols) -->
+      <section class="lg:col-span-7 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-sm min-h-[380px] flex flex-col">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-lg font-bold text-slate-900 dark:text-white">AI Triage Brief</h2>
+          <span id="result-source-label" class="text-xs font-medium text-slate-500 dark:text-slate-400">
+            Waiting for input
+          </span>
+        </div>
+
+        <!-- Empty State -->
+        <div id="result-empty" class="flex-1 flex flex-col items-center justify-center text-center py-12 px-4">
+          <div class="w-16 h-16 rounded-3xl bg-sky-50 dark:bg-sky-900/20 flex items-center justify-center mb-4">
+            <svg class="w-8 h-8 text-sky-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5.586a1 1 0 0 1 .707.293l5.414 5.414a1 1 0 0 1 .293.707V19a2 2 0 0 1-2 2z" />
+            </svg>
+          </div>
+          <h3 class="text-base font-bold text-slate-800 dark:text-slate-100">Ready to triage Karachi water alerts</h3>
+          <p class="mt-1 text-sm text-slate-500 dark:text-slate-400 max-w-md">
+            Pick an area, click a quick demo preset or type a report, and hit <strong>Analyze with Gemini AI</strong> to generate action steps and copyable complaint messages.
+          </p>
+        </div>
+
+        <!-- Loading State -->
+        <div id="result-loading" class="hidden flex-1 flex flex-col items-center justify-center text-center py-12 px-4">
+          <div class="w-12 h-12 rounded-full border-4 border-sky-200 border-t-sky-600 animate-spin mb-4"></div>
+          <p class="text-sm font-semibold text-slate-700 dark:text-slate-200">Analyzing severity & drafting citizen complaints…</p>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Structured JSON triage via Gemini 2.5 Flash</p>
+        </div>
+
+        <!-- Populated Structured Result -->
+        <div id="result-content" class="hidden space-y-5">
+          <!-- Badges Row -->
+          <div class="flex flex-wrap items-center gap-2.5">
+            <span id="out-area" class="px-3 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200">
+              —
+            </span>
+            <span id="out-type" class="px-3 py-1.5 rounded-full text-xs font-bold bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300 uppercase tracking-wide">
+              —
+            </span>
+            <span id="out-severity" class="px-3 py-1.5 rounded-full text-xs font-bold uppercase tracking-wide">
+              —
+            </span>
+          </div>
+
+          <!-- Summary -->
+          <div class="p-4 rounded-2xl bg-sky-50/70 dark:bg-slate-800/70 border border-sky-100 dark:border-slate-700">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400 mb-1">Situation Summary</h3>
+            <p id="out-summary" class="text-sm text-slate-800 dark:text-slate-200 leading-relaxed"></p>
+          </div>
+
+          <!-- Immediate Action Steps -->
+          <div>
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Immediate Action Steps</h3>
+            <ul id="out-steps" class="space-y-2 text-sm text-slate-700 dark:text-slate-300"></ul>
+          </div>
+
+          <!-- Copyable Complaint Messages -->
+          <div class="grid grid-cols-1 gap-4 pt-1">
+            <!-- English Message -->
+            <div class="rounded-2xl border border-slate-200 dark:border-slate-700 p-4 bg-slate-50/60 dark:bg-slate-800/40">
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <span class="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                  Ready-to-Send Complaint (English)
+                </span>
+                <button
+                  type="button"
+                  data-copy-target="out-msg-en"
+                  class="copy-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-600 transition-colors cursor-pointer"
+                >
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                  </svg>
+                  Copy
+                </button>
+              </div>
+              <p id="out-msg-en" class="text-sm text-slate-700 dark:text-slate-200 whitespace-pre-line leading-relaxed"></p>
+            </div>
+
+            <!-- Roman Urdu Message -->
+            <div class="rounded-2xl border border-slate-200 dark:border-slate-700 p-4 bg-slate-50/60 dark:bg-slate-800/40">
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <span class="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                  Ready-to-Send Complaint (Roman Urdu)
+                </span>
+                <button
+                  type="button"
+                  data-copy-target="out-msg-ur"
+                  class="copy-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-600 transition-colors cursor-pointer"
+                >
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                  </svg>
+                  Copy
+                </button>
+              </div>
+              <p id="out-msg-ur" class="text-sm text-slate-700 dark:text-slate-200 whitespace-pre-line leading-relaxed"></p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Live Session Feed (Persisted in localStorage) -->
+    <section class="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-sm">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
+        <div>
+          <h2 class="text-lg font-bold text-slate-900 dark:text-white">Live Session Feed</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Saved locally in your browser · Click status badge to toggle Resolved</p>
+        </div>
+
+        <!-- Count Badges -->
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+            Total: <span id="stat-total">0</span>
+          </span>
+          <span class="px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-100 dark:bg-rose-900/40 text-rose-700 dark:text-rose-300">
+            Critical/High: <span id="stat-urgent">0</span>
+          </span>
+          <span class="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">
+            Resolved: <span id="stat-resolved">0</span>
+          </span>
+          <button
+            id="clear-feed-btn"
+            type="button"
+            class="px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 transition-colors cursor-pointer"
+          >
+            Clear All
+          </button>
+        </div>
+      </div>
+
+      <!-- Area Filter Pills -->
+      <div id="area-filters" class="flex flex-wrap gap-2 mb-5"></div>
+
+      <!-- Feed List -->
+      <div id="feed-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+
+      <!-- Empty Feed State -->
+      <div id="feed-empty" class="hidden text-center py-10 text-sm text-slate-500 dark:text-slate-400">
+        No reports match this filter yet. Run an analysis above to populate the feed.
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 py-5 px-4 text-center">
+    <p class="text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400">
+      Built for <span class="text-slate-800 dark:text-slate-200 font-semibold">CodeStorm Karachi 2026</span> · Paani Alert + Google Gemini API
+    </p>
+  </footer>
+
+  <script>
+    // =========================================================================
+    // PaaniRadar KHI — Single-File Application Logic
+    // =========================================================================
+
+    const STORAGE_KEY = 'paaniradar_khi_reports_v1';
+    const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
+
+    // Keep Gemini API key in browser memory only (never persisted to disk/storage)
+    let memoryApiKey = '';
+    let activeAreaFilter = 'All';
+
+    // Preset Karachi water issues for rapid hackathon demo
+    const DEMO_PRESETS = {
+      leakage: {
+        area: 'Gulshan-e-Iqbal',
+        text: 'Main KWSC supply line near Block 13-D roundabout burst early morning. Clean drinking water is flooding the service road for 5 hours, wasting thousands of liters and slowing traffic.'
+      },
+      shortage: {
+        area: 'Naya Nazimabad',
+        text: 'No line water supply for the last 3 consecutive days in our block. Families are relying on expensive private tankers and overhead tanks are almost completely empty.'
+      },
+      flooding: {
+        area: 'Saddar',
+        text: 'Heavy monsoon rain caused 2-foot waterlogging near Empress Market and adjacent streets. Storm drains are choked with plastic waste, blocking ambulances and commuters.'
+      }
+    };
+
+    // Initial seed report so the live feed looks realistic on first load
+    const SEED_REPORTS = [
+      {
+        id: 'seed-1',
+        timestamp: new Date(Date.now() - 1000 * 60 * 38).toISOString(),
+        area: 'Korangi',
+        description: 'Low water pressure and brownish discoloration in morning supply line near Crossing.',
+        issue_type: 'Contamination',
+        severity: 'High',
+        summary: 'Possible sewage-to-waterline seepage in Korangi Crossing creating a public health risk.',
+        action_steps: [
+          'Avoid drinking or cooking with tap water until boiled thoroughly or filtered.',
+          'Alert neighbors in the same street block to check water color and odor.',
+          'File a priority contamination ticket with KWSC citing exact street/house marker.'
+        ],
+        complaint_en: 'Urgent Water Contamination Report — Korangi: Residents near Crossing are receiving brownish, low-pressure tap water this morning. Please inspect the supply line for seepage and flush the affected section immediately.',
+        complaint_ur: 'Fauri Paani Aloodgi Shikayat — Korangi: Crossing ke qareeb subah se gandha aur kam pressure wala paani aa raha hai. Baraye meherbani line check karein aur fori repair/flushing karwayein.',
+        source: 'Sample Seed',
+        resolved: false
+      }
+    ];
+
+    // DOM Elements
+    const themeToggle = document.getElementById('theme-toggle');
+    const settingsToggle = document.getElementById('settings-toggle');
+    const settingsPanel = document.getElementById('settings-panel');
+    const settingsChevron = document.getElementById('settings-chevron');
+    const apiKeyInput = document.getElementById('api-key-input');
+    const saveKeyBtn = document.getElementById('save-key-btn');
+    const clearKeyBtn = document.getElementById('clear-key-btn');
+    const apiModeBadge = document.getElementById('api-mode-badge');
+
+    const triageForm = document.getElementById('triage-form');
+    const areaSelect = document.getElementById('area-select');
+    const issueInput = document.getElementById('issue-input');
+    const analyzeBtn = document.getElementById('analyze-btn');
+    const btnLabel = document.getElementById('btn-label');
+
+    const resultEmpty = document.getElementById('result-empty');
+    const resultLoading = document.getElementById('result-loading');
+    const resultContent = document.getElementById('result-content');
+    const resultSourceLabel = document.getElementById('result-source-label');
+
+    const outArea = document.getElementById('out-area');
+    const outType = document.getElementById('out-type');
+    const outSeverity = document.getElementById('out-severity');
+    const outSummary = document.getElementById('out-summary');
+    const outSteps = document.getElementById('out-steps');
+    const outMsgEn = document.getElementById('out-msg-en');
+    const outMsgUr = document.getElementById('out-msg-ur');
+
+    const statTotal = document.getElementById('stat-total');
+    const statUrgent = document.getElementById('stat-urgent');
+    const statResolved = document.getElementById('stat-resolved');
+    const areaFilters = document.getElementById('area-filters');
+    const feedList = document.getElementById('feed-list');
+    const feedEmpty = document.getElementById('feed-empty');
+    const clearFeedBtn = document.getElementById('clear-feed-btn');
+
+    // Load reports from localStorage with fallback
+    let reports = loadReports();
+
+    function loadReports() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) return parsed;
+        }
+      } catch (err) {
+        console.warn('Could not read localStorage:', err);
+      }
+      return [...SEED_REPORTS];
+    }
+
+    function saveReports() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(reports));
+      } catch (err) {
+        console.warn('Could not write localStorage:', err);
+      }
+    }
+
+    // Toast notification helper (replaces alert())
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = {
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-rose-600 text-white',
+        info: 'bg-slate-900 dark:bg-sky-600 text-white'
+      };
+      toast.className = `pointer-events-auto px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold shadow-lg transition-all duration-300 ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(6px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 2800);
+    }
+
+    // Clipboard copy using document.execCommand('copy') for iframe compatibility
+    function copyTextById(elementId) {
+      const el = document.getElementById(elementId);
+      if (!el) return;
+      const text = el.innerText || el.textContent;
+      try {
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.left = '-9999px';
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textarea);
+        showToast('Complaint message copied!', 'success');
+      } catch (err) {
+        showToast('Unable to copy text automatically.', 'error');
+      }
+    }
+
+    // Update API mode badge in header
+    function updateApiBadge() {
+      if (memoryApiKey) {
+        apiModeBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60';
+        apiModeBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500"></span>Live Gemini 2.5 Flash';
+      } else {
+        apiModeBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60';
+        apiModeBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>Demo Fallback Mode';
+      }
+    }
+
+    // Severity badge Tailwind classes
+    function getSeverityClasses(severity) {
+      const s = String(severity || '').toLowerCase();
+      if (s === 'critical') return 'bg-rose-600 text-white';
+      if (s === 'high') return 'bg-orange-100 text-orange-800 dark:bg-orange-900/50 dark:text-orange-300';
+      if (s === 'medium') return 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300';
+      return 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300';
+    }
+
+    // Call Google Gemini 2.5 Flash REST API
+    async function analyzeWithGeminiAPI(area, description, apiKey) {
+      const prompt = `You are PaaniRadar KHI, an emergency water & monsoon triage assistant for Karachi, Pakistan.
+Analyze the following citizen report from "${area}":
+"${description}"
+
+Return ONLY valid JSON (no markdown fences, no extra text) with this exact schema:
+{
+  "issue_type": "Leakage | Shortage | Flooding | Contamination | Low Pressure",
+  "severity": "Low | Medium | High | Critical",
+  "summary": "1-2 concise sentences summarizing urgency and impact.",
+  "action_steps": ["step 1", "step 2", "step 3"],
+  "complaint_en": "Concise, polite, ready-to-send complaint message in English for KWSC / local union council mentioning the area.",
+  "complaint_ur": "Concise, polite, ready-to-send complaint message in Roman Urdu for KWSC / local union council mentioning the area."
+}`;
+
+      const response = await fetch(`${GEMINI_ENDPOINT}?key=${encodeURIComponent(apiKey)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: {
+            responseMimeType: 'application/json',
+            temperature: 0.3
+          }
+        })
+      });
+
+      if (!response.ok) {
+        const errText = await response.text();
+        throw new Error(`Gemini API HTTP ${response.status}: ${errText.slice(0, 120)}`);
+      }
+
+      const data = await response.json();
+      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!rawText) throw new Error('Empty response received from Gemini API.');
+
+      // Strip accidental code fences if returned
+      const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+      return JSON.parse(cleaned);
+    }
+
+    // Smart local simulation fallback so hackathon demo never breaks without an API key
+    function simulateLocalTriage(area, description) {
+      const text = description.toLowerCase();
+
+      if (text.includes('flood') || text.includes('rain') || text.includes('monsoon') || text.includes('waterlog') || text.includes('drain') || text.includes('barish')) {
+        return {
+          issue_type: 'Flooding',
+          severity: 'Critical',
+          summary: `Severe rainwater accumulation reported in ${area}. Blocked storm drains are disrupting traffic and creating electrical/safety hazards.`,
+          action_steps: [
+            'Avoid wading through standing water near electric poles, transformers, or open manholes.',
+            'Redirect commuters away from the choked intersection and document the exact landmark.',
+            'Request urgent dewatering pump deployment from TMC / KMC emergency desk.'
+          ],
+          complaint_en: `URGENT Monsoon Waterlogging — ${area}: Heavy standing rainwater is blocking roads due to choked storm drains. Please dispatch a dewatering pump and sanitation crew immediately to prevent accidents and traffic gridlock.`,
+          complaint_ur: `FAURI Barish Waterlogging Shikayat — ${area}: Choked drains ki wajah se road par kaafi paani jama ho gaya hai aur aane jaane mein sakht mushkil hai. Baraye meherbani fori suction pump aur Safai team bhejein.`
+        };
+      }
+
+      if (text.includes('leak') || text.includes('burst') || text.includes('pipe') || text.includes('line') || text.includes('waste')) {
+        return {
+          issue_type: 'Leakage',
+          severity: 'High',
+          summary: `Major pipeline leakage in ${area} causing significant loss of clean drinking water and localized road flooding.`,
+          action_steps: [
+            'Share a short landmark photo with neighbors to help KWSC valve staff locate the breach quickly.',
+            'Alert nearby motorists to slow down around slippery, flooded asphalt.',
+            'Log a high-priority main line burst ticket with KWSC helpline (1339).'
+          ],
+          complaint_en: `Urgent Main Line Leakage — ${area}: A clean water supply pipeline is leaking heavily and wasting drinking water onto the road. Please shut the affected valve if needed and dispatch a repair crew immediately.`,
+          complaint_ur: `Fauri Line Leakage Shikayat — ${area}: Saaf paani ki main supply line phat gayi hai aur rozana hazaron liter paani zaya ho raha hai. Baraye meherbani fori valve crew aur repair team bhejein.`
+        };
+      }
+
+      if (text.includes('contaminat') || text.includes('dirty') || text.includes('smell') || text.includes('brown') || text.includes('gandha') || text.includes('sewage')) {
+        return {
+          issue_type: 'Contamination',
+          severity: 'High',
+          summary: `Suspected sewage mixing or discoloration in ${area}'s drinking water line, posing an immediate health risk.`,
+          action_steps: [
+            'Do not consume tap water without boiling it thoroughly for at least 5 minutes.',
+            'Close underground tank intake valves temporarily if water smells foul.',
+            'Coordinate with the area union council to request immediate line flushing.'
+          ],
+          complaint_en: `Urgent Water Contamination Alert — ${area}: Tap water supplied today appears discolored/contaminated. Kindly inspect the distribution line for sewerage seepage and arrange flushing immediately.`,
+          complaint_ur: `Fauri Paani Aloodgi Shikayat — ${area}: Aaj supply line mein gandha/contaminated paani aa raha hai jo sehat ke liye khatarnak hai. Baraye meherbani line check aur flushing fori karwayein.`
+        };
+      }
+
+      // Default: Shortage / Tanker issue
+      return {
+        issue_type: 'Shortage',
+        severity: text.includes('3') || text.includes('4') || text.includes('week') || text.includes('no water') ? 'High' : 'Medium',
+        summary: `Ongoing water supply disruption in ${area} forcing households to depend on limited storage and private tankers.`,
+        action_steps: [
+          'Ration remaining overhead tank water strictly for drinking and essential hygiene.',
+          'Pool a joint area complaint with 5–10 neighboring homes to escalate priority.',
+          'Verify valve schedule timing with the local KWSC pump house.'
+        ],
+        complaint_en: `Water Supply Shortage Complaint — ${area}: Residents have been facing prolonged water suspension in our block. Please share the updated valve schedule and restore regular supply or arrange an official relief tanker.`,
+        complaint_ur: `Paani Bandish ki Shikayat — ${area}: Hamare block mein kai din se paani ki supply band hai aur gharon mein sakht pareshani hai. Baraye meherbani supply fori bahal karein ya sarkari tanker bhejein.`
+      };
+    }
+
+    // Render result object into the AI Triage card
+    function renderResult(record) {
+      resultEmpty.classList.add('hidden');
+      resultLoading.classList.add('hidden');
+      resultContent.classList.remove('hidden');
+
+      outArea.textContent = record.area;
+      outType.textContent = record.issue_type;
+      outSeverity.textContent = record.severity;
+      outSeverity.className = `px-3 py-1.5 rounded-full text-xs font-bold uppercase tracking-wide ${getSeverityClasses(record.severity)}`;
+      outSummary.textContent = record.summary;
+
+      outSteps.innerHTML = '';
+      (record.action_steps || []).forEach((step) => {
+        const li = document.createElement('li');
+        li.className = 'flex items-start gap-2.5';
+        li.innerHTML = `
+          <span class="mt-0.5 w-5 h-5 rounded-full bg-sky-100 dark:bg-sky-900/40 text-sky-700 dark:text-sky-300 flex items-center justify-center text-xs font-bold shrink-0">✓</span>
+          <span>${escapeHtml(step)}</span>
+        `;
+        outSteps.appendChild(li);
+      });
+
+      outMsgEn.textContent = record.complaint_en;
+      outMsgUr.textContent = record.complaint_ur;
+      resultSourceLabel.textContent = `Source: ${record.source}`;
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = String(str ?? '');
+      return div.innerHTML;
+    }
+
+    // Render Live Session Feed & Area Filters
+    function renderFeed() {
+      const total = reports.length;
+      const urgent = reports.filter((r) => !r.resolved && ['critical', 'high'].includes(String(r.severity).toLowerCase())).length;
+      const resolved = reports.filter((r) => r.resolved).length;
+
+      statTotal.textContent = total;
+      statUrgent.textContent = urgent;
+      statResolved.textContent = resolved;
+
+      // Unique area filter pills
+      const areas = ['All', ...new Set(reports.map((r) => r.area))];
+      if (!areas.includes(activeAreaFilter)) activeAreaFilter = 'All';
+
+      areaFilters.innerHTML = '';
+      areas.forEach((area) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const isActive = area === activeAreaFilter;
+        btn.className = isActive
+          ? 'px-3.5 py-1.5 rounded-full text-xs font-bold bg-sky-600 text-white shadow-sm cursor-pointer'
+          : 'px-3.5 py-1.5 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer';
+        btn.textContent = area;
+        btn.addEventListener('click', () => {
+          activeAreaFilter = area;
+          renderFeed();
+        });
+        areaFilters.appendChild(btn);
+      });
+
+      const filtered = activeAreaFilter === 'All' ? reports : reports.filter((r) => r.area === activeAreaFilter);
+
+      feedList.innerHTML = '';
+      if (filtered.length === 0) {
+        feedEmpty.classList.remove('hidden');
+        return;
+      }
+      feedEmpty.classList.add('hidden');
+
+      filtered.forEach((item) => {
+        const card = document.createElement('article');
+        card.className = `rounded-2xl border p-4 transition-all ${
+          item.resolved
+            ? 'border-emerald-200 dark:border-emerald-900/50 bg-emerald-50/30 dark:bg-emerald-950/10 opacity-80'
+            : 'border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40'
+        }`;
+
+        const timeLabel = new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+        card.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-xs font-bold text-slate-900 dark:text-white">${escapeHtml(item.area)}</span>
+              <span class="text-xs px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300 font-semibold">${escapeHtml(item.issue_type)}</span>
+              <span class="text-[11px] px-2 py-0.5 rounded-full font-bold uppercase ${getSeverityClasses(item.severity)}">${escapeHtml(item.severity)}</span>
+            </div>
+            <button
+              type="button"
+              data-toggle-id="${escapeHtml(item.id)}"
+              class="toggle-resolve-btn text-[11px] font-bold px-2.5 py-1 rounded-full cursor-pointer transition-colors ${
+                item.resolved
+                  ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                  : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-emerald-100 dark:hover:bg-emerald-900/50'
+              }"
+            >
+              ${item.resolved ? '✓ Resolved' : 'Mark Resolved'}
+            </button>
+          </div>
+          <p class="text-sm text-slate-700 dark:text-slate-300 line-clamp-2 mb-2">${escapeHtml(item.summary)}</p>
+          <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+            <span>${escapeHtml(timeLabel)} · ${escapeHtml(item.source)}</span>
+            <button type="button" data-view-id="${escapeHtml(item.id)}" class="view-report-btn font-semibold text-sky-600 dark:text-sky-400 hover:underline cursor-pointer">
+              Open Brief
+            </button>
+          </div>
+        `;
+        feedList.appendChild(card);
+      });
+
+      // Attach listeners for resolve toggle and open brief
+      feedList.querySelectorAll('.toggle-resolve-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-toggle-id');
+          reports = reports.map((r) => (r.id === id ? { ...r, resolved: !r.resolved } : r));
+          saveReports();
+          renderFeed();
+        });
+      });
+
+      feedList.querySelectorAll('.view-report-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-view-id');
+          const found = reports.find((r) => r.id === id);
+          if (found) {
+            renderResult(found);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }
+        });
+      });
+    }
+
+    // Event Listeners
+    themeToggle.addEventListener('click', () => {
+      document.documentElement.classList.toggle('dark');
+    });
+
+    settingsToggle.addEventListener('click', () => {
+      const isHidden = settingsPanel.classList.toggle('hidden');
+      settingsChevron.style.transform = isHidden ? 'rotate(0deg)' : 'rotate(180deg)';
+    });
+
+    saveKeyBtn.addEventListener('click', () => {
+      const val = apiKeyInput.value.trim();
+      if (!val) {
+        showToast('Please enter a valid API key or click Clear.', 'info');
+        return;
+      }
+      memoryApiKey = val;
+      updateApiBadge();
+      showToast('Gemini API key applied in memory.', 'success');
+    });
+
+    clearKeyBtn.addEventListener('click', () => {
+      memoryApiKey = '';
+      apiKeyInput.value = '';
+      updateApiBadge();
+      showToast('API key cleared. Using demo fallback mode.', 'info');
+    });
+
+    document.querySelectorAll('.preset-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.getAttribute('data-preset');
+        const preset = DEMO_PRESETS[key];
+        if (preset) {
+          areaSelect.value = preset.area;
+          issueInput.value = preset.text;
+          showToast(`Loaded "${btn.textContent.trim()}" preset.`, 'info');
+        }
+      });
+    });
+
+    document.querySelectorAll('.copy-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const targetId = btn.getAttribute('data-copy-target');
+        copyTextById(targetId);
+      });
+    });
+
+    clearFeedBtn.addEventListener('click', () => {
+      reports = [];
+      saveReports();
+      renderFeed();
+      showToast('Live session feed cleared.', 'info');
+    });
+
+    triageForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const area = areaSelect.value;
+      const description = issueInput.value.trim();
+      if (!description) {
+        showToast('Please describe the water issue first.', 'error');
+        return;
+      }
+
+      // Enter loading state
+      analyzeBtn.disabled = true;
+      btnLabel.textContent = 'Analyzing…';
+      resultEmpty.classList.add('hidden');
+      resultContent.classList.add('hidden');
+      resultLoading.classList.remove('hidden');
+
+      let triageData = null;
+      let source = 'Local AI Simulation';
+
+      if (memoryApiKey) {
+        try {
+          triageData = await analyzeWithGeminiAPI(area, description, memoryApiKey);
+          source = 'Gemini 2.5 Flash';
+        } catch (err) {
+          console.error(err);
+          showToast('Gemini API failed — switched to fallback simulation.', 'error');
+          triageData = simulateLocalTriage(area, description);
+          source = 'Fallback Simulation';
+        }
+      } else {
+        // Brief pause for crisp UX feel in demo mode
+        await new Promise((res) => setTimeout(res, 650));
+        triageData = simulateLocalTriage(area, description);
+      }
+
+      const newRecord = {
+        id: 'rep-' + Date.now(),
+        timestamp: new Date().toISOString(),
+        area,
+        description,
+        issue_type: triageData.issue_type || 'Shortage',
+        severity: triageData.severity || 'Medium',
+        summary: triageData.summary || 'Water issue logged for citizen triage.',
+        action_steps: Array.isArray(triageData.action_steps) ? triageData.action_steps : ['Document the exact street landmark and escalate to KWSC.'],
+        complaint_en: triageData.complaint_en || '',
+        complaint_ur: triageData.complaint_ur || '',
+        source,
+        resolved: false
+      };
+
+      reports.unshift(newRecord);
+      saveReports();
+      renderResult(newRecord);
+      renderFeed();
+
+      // Restore button
+      analyzeBtn.disabled = false;
+      btnLabel.textContent = 'Analyze with Gemini AI';
+      showToast(`Report triaged (${newRecord.severity}) via ${source}!`, 'success');
+    });
+
+    // Initial Boot
+    updateApiBadge();
+    renderFeed();
+  </script>
+</body>
+</html>
